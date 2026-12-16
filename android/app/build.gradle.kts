@@ -544,12 +544,53 @@ val fetchAlpineRootfs by tasks.registering {
     }
 }
 
+// [advanced-sandbox] Optional: bundle pre-built static toolchains in the APK so
+// `magk-toolchain install` works offline.  Off by default (they are large).
+//   ./gradlew :app:assembleDebug -Pmagk.bundleToolchains=jq,fd,uv
+// Only "pinned" catalog entries can be bundled; each package is verified against
+// the SHA-256 in toolchains.lock before it is packaged, and the guest installer
+// verifies it again at install time.
+val toolchainGenDir = layout.buildDirectory.dir("generated/toolchain-assets")
+val toolchainLock = layout.projectDirectory.file("src/main/assets/default_mount/usr/local/share/magk/toolchains.lock")
+
+val fetchToolchains by tasks.registering {
+    group = "magk"
+    description = "Downloads the toolchains named by -Pmagk.bundleToolchains into the app assets (SHA-256 verified)."
+    val wanted = (project.findProperty("magk.bundleToolchains") as String?)
+        ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
+    val outDir = toolchainGenDir
+    val lock = toolchainLock
+    outputs.dir(outDir)
+    doLast {
+        val dest = outDir.get().asFile.resolve("toolchains")
+        dest.deleteRecursively()
+        if (wanted.isEmpty()) return@doLast
+        dest.mkdirs()
+        val lines = lock.asFile.readLines().filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('\t') }
+        for (id in wanted) {
+            val f = lines.firstOrNull { it.size >= 9 && it[0] == id }
+                ?: throw GradleException("unknown toolchain '$id' in toolchains.lock")
+            if (f[2] != "pinned") throw GradleException("toolchain '$id' is resolved at install time and cannot be bundled")
+            val target = dest.resolve("${f[0]}-${f[1]}.pkg")
+            val tmp = File(dest, target.name + ".part")
+            uri(f[3]).toURL().openStream().use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            val actual = MessageDigest.getInstance("SHA-256").digest(tmp.readBytes()).joinToString("") { "%02x".format(it) }
+            if (!actual.equals(f[4], ignoreCase = true)) {
+                tmp.delete()
+                throw GradleException("toolchain $id checksum mismatch: expected ${f[4]}, got $actual")
+            }
+            tmp.renameTo(target)
+        }
+    }
+}
+
 android {
     sourceSets.getByName("main").assets.srcDir(rootfsGenDir)
+    sourceSets.getByName("main").assets.srcDir(toolchainGenDir)
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }
-    .configureEach { dependsOn(fetchAlpineRootfs) }
+    .configureEach { dependsOn(fetchAlpineRootfs, fetchToolchains) }
 
 tasks.register("checkSandboxPayload") {
     group = "magk"
@@ -558,6 +599,9 @@ tasks.register("checkSandboxPayload") {
     doLast {
         if (!proot.asFile.exists()) {
             logger.warn("WARNING: libproot.so is missing - the Linux shell will not start. Run deps/build_proot.sh and rebuild.")
+        }
+        if (!layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libgvisor_runsc.so").asFile.exists()) {
+            logger.lifecycle("note: libgvisor_runsc.so not bundled - the gVisor engine will report 'not installed' and PRoot is used. Optional: deps/build_runsc.sh.")
         }
         if (!layout.projectDirectory.file("src/main/jniLibs/arm64-v8a/libmagk_offload.so").asFile.exists()) {
             logger.warn("WARNING: libmagk_offload.so is missing - magk-* tools need a patched proot. Run deps/build_offload_client.sh.")

@@ -1,0 +1,20 @@
+# Magk pre-built static toolchains for arm64 (aarch64) — one entry per line, TAB separated.
+#
+#   id  version  kind  url  sha256  format  strip  bins  description
+#
+# kind:
+#   pinned   url + sha256 are fixed here (SHA-256 verified against the publisher's checksum
+#            or digest when this file was written; the installer refuses any other bytes).
+#   go-dev   latest stable Go for linux/arm64; URL and SHA-256 are read from go.dev's release
+#            index at install time (the publisher's own checksum).
+#   rustup   static musl rustup-init; its SHA-256 comes from static.rust-lang.org at install time.
+# format:  bin (single file) | tar.gz | zip
+# strip:   leading path components to drop (number), or for zip the top-level directory to use (name)
+# bins:    comma list  command=path/inside/package   (linked into /opt/magk/bin)
+#
+jq	1.8.2	pinned	https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-arm64	8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309	bin	0	jq=jq	Command-line JSON processor (static binary)
+fd	10.5.2	pinned	https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-unknown-linux-musl.tar.gz	63ea52cb31586e6d98efa2f06d73d542f16c7d0c4af0f07b579aaf9714cf907a	tar.gz	1	fd=fd	Fast, friendly alternative to find (static musl)
+uv	0.13.15	pinned	https://github.com/astral-sh/uv/releases/download/0.13.15/uv-aarch64-unknown-linux-musl.tar.gz	eab6756903bfbaf27015064efa62cf673666824af90cae099f5ba309005fd133	tar.gz	1	uv=uv,uvx=uvx	Extremely fast Python package, project and interpreter manager (static musl)
+zig	0.17.1	pinned	https://files.pythonhosted.org/packages/91/72/bb7c4f098ba3e535fa2ebefd9f26327ba63fb0672562959255cb5dd37aff/ziglang-0.17.1-py3-none-manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64.whl	b7c5f02fccd40f89b999ee16a1f5ddced56e6182370f8affe494bcf8a28cf07e	zip	ziglang	zig=zig	Zig compiler and drop-in C/C++ compiler (zcc, zc++) with bundled libc, no gcc needed (static, ~170 MB)
+go	latest	go-dev	https://go.dev/dl/	-	tar.gz	1	go=bin/go,gofmt=bin/gofmt	Go toolchain, latest stable (static; URL and SHA-256 resolved from go.dev)
+rustup	latest	rustup	https://static.rust-lang.org/rustup/dist/aarch64-unknown-linux-musl/rustup-init	-	bin	0	rustup-init=rustup-init	Rust toolchain installer (static musl); installs rustc/cargo into /opt/magk/rust
